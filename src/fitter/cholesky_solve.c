@@ -34,21 +34,14 @@ cholesky_solve(cholmod_sparse *AtA, cholmod_dense *Atb, cholmod_common *c,
 	int i,j,nvar;
 	double ones[2] = {1., 0}, mones[2] = {-1., 0};
 	double sum_delta_b;
-	cholmod_dense *x, *delta_x, *delta_Atb;
+	cholmod_dense *x, *delta_Atb;
 	cholmod_factor *L;
 	clock_t t0, t1;
 
 	/* set symmetry */
 	AtA->stype = 1;
 
-	/* allocate workspace */
 	nvar = AtA->nrow;
-	if (n_resolves > 0) {
-		delta_Atb = cholmod_l_allocate_dense(nvar, 1, nvar,
-                            CHOLMOD_REAL, c);
-		delta_x = cholmod_l_allocate_dense(nvar, 1, nvar,
-                            CHOLMOD_REAL, c);
-	}
 	
 	t0 = clock();
 
@@ -65,6 +58,34 @@ cholesky_solve(cholmod_sparse *AtA, cholmod_dense *Atb, cholmod_common *c,
 	/* compute the numerical values of the Cholesky factorization */	
 	cholmod_l_factorize(AtA, L, c);
 
+	/* if supernodal factorization fails, try sparse */
+	if (c->status != CHOLMOD_OK && c->supernodal != CHOLMOD_SIMPLICIAL) {
+		if (verbose) {
+			printf("Supernodal factorization failed: ");
+			if (c->status == CHOLMOD_NOT_POSDEF)
+				printf(
+					"matrix not positive definite at col %zd/%zu "
+					"(permuted; native: %zd).",
+					L->minor, L->n, ((long *)(L->Perm))[L->minor]
+				);
+			else
+				printf("status %d.", c->status);
+			printf(" Falling back to sparse factorization.\n");
+		}
+		cholmod_l_free_factor(&L, c);
+		int supernodal = c->supernodal;
+		c->supernodal = CHOLMOD_SIMPLICIAL;
+		L = cholmod_l_analyze(AtA, c);
+		cholmod_l_factorize(AtA, L, c);
+		c->supernodal = supernodal;
+	}
+
+	/* clean up and bail */
+	if (c->status != CHOLMOD_OK) {
+		cholmod_l_free_factor(&L, c);
+		return (NULL);
+	}
+
 	if (verbose) {
 		t1 = clock();
 		printf("Factorize[%d]: %f s\n",nvar,(double)(t1-t0)/(CLOCKS_PER_SEC));
@@ -80,6 +101,11 @@ cholesky_solve(cholmod_sparse *AtA, cholmod_dense *Atb, cholmod_common *c,
 		t0 = clock();
 	}
 
+	/* allocate workspace */
+	if (n_resolves > 0) {
+		delta_Atb = cholmod_l_allocate_dense(nvar, 1, nvar,
+                            CHOLMOD_REAL, c);
+	}
 	/* refine the solution if needed */
 	for (j = 0; j < n_resolves; j++) {
 		sum_delta_b = 0.;
@@ -96,7 +122,7 @@ cholesky_solve(cholmod_sparse *AtA, cholmod_dense *Atb, cholmod_common *c,
 		cholmod_l_sdmult(AtA, 0, ones, mones, x, delta_Atb, c);
 
 		/* solve A*delta_x = delta_b */
-		delta_x = cholmod_l_solve(CHOLMOD_A, L, delta_Atb, c);
+		cholmod_dense *delta_x = cholmod_l_solve(CHOLMOD_A, L, delta_Atb, c);
 
 		/* x' = x - delta_x */
 		for (i = 0; i < nvar; i++) {
