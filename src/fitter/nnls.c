@@ -123,7 +123,7 @@ nnls_lawson_hanson(cholmod_sparse *A, cholmod_dense *y, double tolerance,
 
                 /* Step 5: Move coefficient Z[t] into the passive set P */
                 if (verbose)
-                        printf("Freeing coefficient %"PRId64" (active: %d, "
+                        printf("Freeing coefficient %" PRId64 " (active: %d, "
                             "passive: %d, wmax: %e)\n", Z[t], nZ, nP, wmax);
                 last_freed = Z[t];
                 alpha = -1;
@@ -229,7 +229,7 @@ nnls_lawson_hanson(cholmod_sparse *A, cholmod_dense *y, double tolerance,
                                         continue;
 
                                 if (verbose)
-                                        printf("\tConstraining coefficient %"PRId64
+                                        printf("\tConstraining coefficient %" PRId64
                                             " (active: %d, passive: %d, "
                                             "value: %e)\n", P[i], nZ, nP,
                                             ((double *)(x->x))[P[i]]);
@@ -596,7 +596,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                         H1[0] = H1[nH1 - 1];
                                         nH1 = 1; nH2 = 0;
                                         if (verbose)
-                                                printf("\tH1: %"PRId64" (%e)\n",
+                                                printf("\tH1: %" PRId64 " (%e)\n",
                                                     H1[0],
                                                     ((double *)(x->x))[H1[0]]);
                                 } else {
@@ -604,7 +604,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                         H2[0] = H2[nH2 - 1];
                                         nH2 = 1; nH1 = 0;
                                         if (verbose)
-                                                printf("\tH2: %"PRId64" (%e)\n",
+                                                printf("\tH2: %" PRId64 " (%e)\n",
                                                     H2[0],
                                                     ((double *)(y->x))[H2[0]]);
                                 }
