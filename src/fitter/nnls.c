@@ -8,6 +8,7 @@
 #include <cholmod.h>
 #include <SuiteSparseQR_C.h>
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -123,7 +124,7 @@ nnls_lawson_hanson(cholmod_sparse *A, cholmod_dense *y, double tolerance,
 
                 /* Step 5: Move coefficient Z[t] into the passive set P */
                 if (verbose)
-                        printf("Freeing coefficient %ld (active: %d, "
+                        printf("Freeing coefficient %" PRI_cholmod_long "  (active: %d, "
                             "passive: %d, wmax: %e)\n", Z[t], nZ, nP, wmax);
                 last_freed = Z[t];
                 alpha = -1;
@@ -143,7 +144,7 @@ nnls_lawson_hanson(cholmod_sparse *A, cholmod_dense *y, double tolerance,
                          * decomposition.
                          */
                         if (normaleq) {
-                                Ap = cholmod_l_submatrix(A, P, nP, P, nP, 1,
+                                Ap = cholmod_l_submatrix(A, (cholmod_long *)P, nP, (cholmod_long *)P, nP, 1,
                                     1, c);
                                 yp = cholmod_l_allocate_dense(nP, 1, nP,
                                     CHOLMOD_REAL, c);
@@ -154,7 +155,7 @@ nnls_lawson_hanson(cholmod_sparse *A, cholmod_dense *y, double tolerance,
                                 cholmod_l_free_sparse(&Ap, c);
                                 cholmod_l_free_dense(&yp, c);
                         } else {
-                                Ap = cholmod_l_submatrix(A, NULL, -1, P, nP,
+                                Ap = cholmod_l_submatrix(A, NULL, -1, (cholmod_long *)P, nP,
                                     1, 1, c);
                                 p = SuiteSparseQR_C_backslash_default(Ap, y, c);
                                 cholmod_l_free_sparse(&Ap, c);
@@ -229,7 +230,7 @@ nnls_lawson_hanson(cholmod_sparse *A, cholmod_dense *y, double tolerance,
                                         continue;
 
                                 if (verbose)
-                                        printf("\tConstraining coefficient %ld "
+                                        printf("\tConstraining coefficient %" PRI_cholmod_long "  "
                                             "(active: %d, passive: %d, "
                                             "value: %e)\n", P[i], nZ, nP,
                                             ((double *)(x->x))[P[i]]);
@@ -411,7 +412,7 @@ nnls_normal_block(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                 if (verbose)
                     printf("Unconstrained solve for %d of %d coefficients\n",
                       nF, nvar);
-                AtA_F = cholmod_l_submatrix(AtA, F, nF, F, nF, 1, 1, c);
+                AtA_F = cholmod_l_submatrix(AtA, (cholmod_long *)F, nF, (cholmod_long *)F, nF, 1, 1, c);
                 AtA_F->stype = 1;
                 Atb_F = cholmod_l_allocate_dense(nF, 1, nF, CHOLMOD_REAL, c);
                 for (i = 0; i < nF; i++)
@@ -444,7 +445,7 @@ nnls_normal_block(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                 ((double *)(Atb_G->x))[i] =
                                     ((double *)(Atb->x))[G[i]];
 
-                        AtA_FG = cholmod_l_submatrix(AtA, G, nG, F, nF, 1,1,c);
+                        AtA_FG = cholmod_l_submatrix(AtA, (cholmod_long *)G, nG, (cholmod_long *)F, nF, 1,1,c);
                         cholmod_l_sdmult(AtA_FG, 0, ones, mones, x_F, Atb_G, c);
                         
                         for (i = 0; i < nG; i++)
@@ -490,10 +491,10 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
    cholmod_common *c)
 {
         int nvar = AtA->nrow;
-        long *F, *G, *H1, *H2;
+        cholmod_long *F, *G, *H1, *H2;
         cholmod_dense *x, *y;
         cholmod_factor *L;
-        long nF, nG, nH1, nH2, ninf;
+        cholmod_long nF, nG, nH1, nH2, ninf;
         int i, trials, murty_steps, iter;
         clock_t t0, t1;
 
@@ -508,10 +509,10 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
          */
         c->nmethods = 2;
 
-        F  = (long*)malloc(sizeof(long)*nvar);
-        G  = (long*)malloc(sizeof(long)*nvar);
-        H1 = (long*)malloc(sizeof(long)*nvar);
-        H2 = (long*)malloc(sizeof(long)*nvar);
+        F  = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
+        G  = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
+        H1 = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
+        H2 = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
 
         x = cholmod_l_zeros(nvar, 1, CHOLMOD_REAL, c);
         y = cholmod_l_allocate_dense(nvar, 1, nvar, CHOLMOD_REAL, c);
@@ -578,7 +579,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                         /* Stuck, check if we need to try something else */
                         trials--;
                         if (verbose)
-                                printf("\tStuck! trials: %d nH1: %ld nH2: %ld"
+                                printf("\tStuck! trials: %d nH1: %" PRI_cholmod_long "  nH2: %" PRI_cholmod_long " "
                                     "\n", trials, nH1, nH2);
                         if (trials < 0) {
                                 /*
@@ -596,7 +597,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                         H1[0] = H1[nH1 - 1];
                                         nH1 = 1; nH2 = 0;
                                         if (verbose)
-                                                printf("\tH1: %ld (%e)\n",
+                                                printf("\tH1: %" PRI_cholmod_long "  (%e)\n",
                                                     H1[0],
                                                     ((double *)(x->x))[H1[0]]);
                                 } else {
@@ -604,7 +605,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                         H2[0] = H2[nH2 - 1];
                                         nH2 = 1; nH1 = 0;
                                         if (verbose)
-                                                printf("\tH2: %ld (%e)\n",
+                                                printf("\tH2: %" PRI_cholmod_long "  (%e)\n",
                                                     H2[0],
                                                     ((double *)(y->x))[H2[0]]);
                                 }
@@ -612,14 +613,14 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                 }
 
                 if (verbose)
-                        printf("Iteration %d Infeasibles: %ld\n",
+                        printf("Iteration %d Infeasibles: %" PRI_cholmod_long " \n",
                             (3*nvar - iter), ninf);
 
                 /* We're about to recompute x, so free it */
                 cholmod_l_free_dense(&x, c);
 
                 if (verbose)
-                    printf("\tUnconstrained solve for %ld of %d coefficients\n",
+                    printf("\tUnconstrained solve for %" PRI_cholmod_long "  of %d coefficients\n",
                       nF - nH1 + nH2, nvar);
 
                 /*
@@ -671,7 +672,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
 
                 if (verbose) {
                         t1 = clock();
-                        printf("\tSolve[%d] (%ld free): %.2f s\n",nvar,nF,
+                        printf("\tSolve[%d] (%" PRI_cholmod_long "  free): %.2f s\n",nvar,nF,
                             (double)(t1-t0)/(CLOCKS_PER_SEC));
                 }
 
@@ -710,7 +711,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                 ((double *)(x_F->x))[i] =
                                     ((double *)(x->x))[F[i]];
 
-                        AtA_FG = cholmod_l_submatrix(AtA, G, nG, F, nF, 1,1,c);
+                        AtA_FG = cholmod_l_submatrix(AtA, (cholmod_long *)G, nG, (cholmod_long *)F, nF, 1,1,c);
                         cholmod_l_sdmult(AtA_FG, 0, ones, mones, x_F, Atb_G, c);
                         
                         for (i = 0; i < nG; i++)
@@ -723,7 +724,7 @@ nnls_normal_block_updown(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
 
                         if (verbose) {
                                 t1 = clock();
-                                printf("\tUpdate y[%ld]: %.2f s\n",
+                                printf("\tUpdate y[%" PRI_cholmod_long " ]: %.2f s\n",
                                     nG,(double)(t1-t0)/(CLOCKS_PER_SEC));
                         }
                         AtA->stype = 1;
@@ -765,13 +766,13 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
    cholmod_common *c)
 {
         int nvar = AtA->nrow;
-        long *F, *G, *H1, *H2;
-        long *F_, *G_, *Fprime, *Gprime;
+        cholmod_long *F, *G, *H1, *H2;
+        cholmod_long *F_, *G_, *Fprime, *Gprime;
         cholmod_dense *x, *y, *x_F, *Atb_F;
         cholmod_sparse *AtA_F;
         cholmod_factor *L;
-        long nF, nG, nH1, nH2, ninf;
-        long nFprime, nGprime, nF_, nG_;
+        cholmod_long nF, nG, nH1, nH2, ninf;
+        cholmod_long nFprime, nGprime, nF_, nG_;
         int i, j, k;
         int iter, max_iter, solves, residual_calcs;
         int feasible;
@@ -790,20 +791,20 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                 printf("Stopping tolerance: %e\n",kkt_tolerance);
 
         /* F and G track the state of the factorization */
-        F  = (long*)malloc(sizeof(long)*nvar);
-        G  = (long*)malloc(sizeof(long)*nvar);
+        F  = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
+        G  = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
         /* 
          * When the factorization is out of sync with the column
          * partition, Fprime and Gprime can be used instead.
          */
-        Fprime = (long*)malloc(sizeof(long)*nvar);
-        Gprime = (long*)malloc(sizeof(long)*nvar);
+        Fprime = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
+        Gprime = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
         /* 
          * H1 and H2 hold pending changes to the column partition
          * of the factorization.
          */
-        H1 = (long*)malloc(sizeof(long)*nvar);
-        H2 = (long*)malloc(sizeof(long)*nvar);
+        H1 = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
+        H2 = (cholmod_long*)malloc(sizeof(cholmod_long)*nvar);
 
         nF = nG = nH1 = nH2 = 0;
         nGprime = -1;
@@ -923,11 +924,11 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                 ninf = nH1 + nH2;
 
                 if (verbose)
-                        printf("\tFreeing %ld coefficients (y_min = %e)\n",
+                        printf("\tFreeing %" PRI_cholmod_long "  coefficients (y_min = %e)\n",
                             nH2, y_min);
 
                 if (verbose)
-                        printf("Iteration %d Infeasibles: %ld Residual: %.20e\n",
+                        printf("Iteration %d Infeasibles: %" PRI_cholmod_long "  Residual: %.20e\n",
                             iter, ninf, residual);
 
                 feasible = false;
@@ -991,7 +992,7 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
 
                         if (verbose) {
                                 t1 = clock();
-                                printf("\tSolve[%d] (%ld free): %.2f s\n",
+                                printf("\tSolve[%d] (%" PRI_cholmod_long "  free): %.2f s\n",
                                     nvar,nF,(double)(t1-t0)/(CLOCKS_PER_SEC));
                         }
 
@@ -1049,7 +1050,7 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                 feasible = false;
 
                                 if (verbose)
-                                        printf("\tConstraining %ld coefficients"
+                                        printf("\tConstraining %" PRI_cholmod_long "  coefficients"
                                             " (descent at boundary)\n", nH1);
                                 
                         } else {
@@ -1074,7 +1075,7 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                 /* AtA is symmetric, but stored in full form */
                                 AtA->stype = 0;
                                 /* FIXME: re-use AtA_F from modify call? */
-                                AtA_F = cholmod_l_submatrix(AtA, F, nF, F, nF,
+                                AtA_F = cholmod_l_submatrix(AtA, (cholmod_long *)F, nF, (cholmod_long *)F, nF,
                                     1, 1, c);
                                 AtA->stype = 1;
 
@@ -1116,8 +1117,8 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                          * factorization. Copy F and G to Fprime and Gprime,
                          * and move elements in H1 from Fprime to Gprime.
                          */
-                        memcpy(Fprime, F, nF*sizeof(long));
-                        memcpy(Gprime, G, nG*sizeof(long));
+                        memcpy(Fprime, F, nF*sizeof(cholmod_long));
+                        memcpy(Gprime, G, nG*sizeof(cholmod_long));
                         F_ = Fprime; nF_ = nF;
                         G_ = Gprime; nG_ = nG;
                         /* Move elements from F_ into G_ */
@@ -1168,7 +1169,7 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
                                 ((double *)(x_F->x))[i] =
                                     ((double *)(x->x))[F_[i]];
 
-                        AtA_FG = cholmod_l_submatrix(AtA, G_, nG_, F_, nF_, 
+                        AtA_FG = cholmod_l_submatrix(AtA, (cholmod_long *)G_, nG_, (cholmod_long *)F_, nF_, 
                             1, 1, c);
                         cholmod_l_sdmult(AtA_FG, 0, ones, mones, x_F, Atb_G, c);
                         
@@ -1182,7 +1183,7 @@ nnls_normal_block3(cholmod_sparse *AtA, cholmod_dense *Atb, int verbose,
 
                         if (verbose) {
                                 t1 = clock();
-                                printf("\tUpdate y[%ld]: %.2f s\n",
+                                printf("\tUpdate y[%" PRI_cholmod_long " ]: %.2f s\n",
                                     nG_,(double)(t1-t0)/(CLOCKS_PER_SEC));
                         }
                         AtA->stype = 1;

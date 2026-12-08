@@ -119,7 +119,7 @@ glamfit_complex(const struct ndsparse* data, const double* weights, const double
 
 	for (i = 0; i < data->ndim; i++) {
 		if (verbose)
-			printf("\t\tConvolving dimension %ld\n",i);
+			printf("\t\tConvolving dimension %" PRI_cholmod_long " \n",i);
 
 		err=slicemultiply(&F, boxedbases[i], i, c);
 		if (err != 0) {
@@ -263,7 +263,7 @@ glamfit_complex(const struct ndsparse* data, const double* weights, const double
 	//    sizeof(float));
 	for (i = 0; i < coefficients->nrow * coefficients->ncol; i++)
 		out_coefficients[i] = ((double *)(coefficients->x))[i];
-	//out->naxes = malloc(out->ndim * sizeof(long));
+	//out->naxes = malloc(out->ndim * sizeof(cholmod_long));
 	//for (i = 0; i < out->ndim; i++)
 	//	out->naxes[i] = out->nknots[i] - order[i] - 1;
 
@@ -348,8 +348,8 @@ flatten_ndarray_to_sparse(struct ndsparse *array, size_t nrow, size_t ncol,
 		for (j = 0; j < array->ndim; j++)
 			k += array->i[j][i]*moduli[j];
 
-		((long *)(trip->j))[i] = k % ncol;
-		((long *)(trip->i))[i] = k / ncol;
+		((cholmod_long *)(trip->j))[i] = k % ncol;
+		((cholmod_long *)(trip->i))[i] = k / ncol;
 		((double *)(trip->x))[i] = array->x[i];
 	}
 	trip->nnz = array->rows;
@@ -433,8 +433,8 @@ calc_penalty(uint64_t* nsplines, double* knots, uint32_t ndim, uint32_t dim, uin
 		divided_diffs(order, porder, row, knots, divd);
 
 		for (col = row; col < row + porder + 1; col++) {
-			((long *)(trip->i))[trip->nnz] = row;
-			((long *)(trip->j))[trip->nnz] = col;
+			((cholmod_long *)(trip->i))[trip->nnz] = row;
+			((cholmod_long *)(trip->j))[trip->nnz] = col;
 			((double *)(trip->x))[trip->nnz] = divd[col-row];
 
 			trip->nnz++;
