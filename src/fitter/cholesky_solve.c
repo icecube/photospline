@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <math.h>
+#include <stdint.h>
 
 #ifdef __FreeBSD__
 #include <sys/param.h>
@@ -23,6 +24,7 @@ typedef cpuset_t cpu_set_t;
 #include <cholmod.h>
 #include "photospline/detail/splineutil.h"
 #include "cholesky_solve.h"
+
 
 static int
 intcmp(const void *xa, const void *xb);
@@ -66,7 +68,7 @@ cholesky_solve(cholmod_sparse *AtA, cholmod_dense *Atb, cholmod_common *c,
 				printf(
 					"matrix not positive definite at col %zd/%zu "
 					"(permuted; native: %zd).",
-					L->minor, L->n, ((long *)(L->Perm))[L->minor]
+					L->minor, L->n, ((cholmod_long *)(L->Perm))[L->minor]
 				);
 			else
 				printf("status %d.", c->status);
@@ -145,23 +147,23 @@ cholesky_solve(cholmod_sparse *AtA, cholmod_dense *Atb, cholmod_common *c,
 	return (x);
 }
 
-cholmod_sparse* get_column(cholmod_sparse *A, long k, 
-    long *iPerm, long *Fset, long nF, cholmod_common *c)
+cholmod_sparse* get_column(cholmod_sparse *A, cholmod_long k, 
+    cholmod_long *iPerm, cholmod_long *Fset, cholmod_long nF, cholmod_common *c)
 {
 	cholmod_sparse *R;
-	long *Ap, *Ai, *Anz, *Rp, *Ri;
+	cholmod_long *Ap, *Ai, *Anz, *Rp, *Ri;
 	double *Ax, *Rx;
-	long row;
+	cholmod_long row;
 	int i, j, nz, A_col_nz;
 
 	/* n-by-1, rows not sorted, packed, stype 0 (unsymmetric) */
 	R = cholmod_l_allocate_sparse(A->nrow, 1, nF, 
 	    false, true, 0, CHOLMOD_REAL, c);
 
-	Ap = (long*)(A->p);   /* pointers to the start of each column */
-	Ai = (long*)(A->i);   /* row indices */
+	Ap = (cholmod_long*)(A->p);   /* pointers to the start of each column */
+	Ai = (cholmod_long*)(A->i);   /* row indices */
 	Ax = (double*)(A->x); /* numerical values */
-	Anz = (long*)(A->nz); /* length of each column */
+	Anz = (cholmod_long*)(A->nz); /* length of each column */
 
 	/* get the number of non-zero entries
 	 * in column k
@@ -169,8 +171,8 @@ cholmod_sparse* get_column(cholmod_sparse *A, long k,
 	if (A->packed) A_col_nz = Ap[k+1]-Ap[k];
 	else A_col_nz = Anz[k];
 
-	Rp = (long*)(R->p);
-	Ri = (long*)(R->i);
+	Rp = (cholmod_long*)(R->p);
+	Ri = (cholmod_long*)(R->i);
 	Rx = (double*)(R->x);
 
 	nz = 0;
@@ -217,12 +219,12 @@ intcmp(const void *xa, const void *xb)
 
 cholmod_factor* 
 modify_factor(cholmod_sparse *A, cholmod_factor *L,
-    long *F, long *nF_, long *G, long *nG_, long *H1, long *nH1_,
-    long *H2, long *nH2_, int verbose, cholmod_common *c)
+    cholmod_long *F, cholmod_long *nF_, cholmod_long *G, cholmod_long *nG_, cholmod_long *H1, cholmod_long *nH1_,
+    cholmod_long *H2, cholmod_long *nH2_, int verbose, cholmod_common *c)
 {
 	double flop_ratio;
 	bool update;
-	long nF, nG, nH1, nH2;
+	cholmod_long nF, nG, nH1, nH2;
 	int n_threads;
 
 	nF = *nF_;
@@ -286,7 +288,7 @@ modify_factor(cholmod_sparse *A, cholmod_factor *L,
 
 	if (!update && verbose)
 		printf("\tRecomputing factorization from scratch "
-		    "(F[%ld], G[%ld], H1[%ld], H2[%ld], ratio=%.2lf)\n",
+		    "(F[%" PRI_cholmod_long " ], G[%" PRI_cholmod_long " ], H1[%" PRI_cholmod_long " ], H2[%" PRI_cholmod_long " ], ratio=%.2lf)\n",
 		    nF, nG, nH1, nH2, flop_ratio);
 
 	return(modify_factor_p(A, L, F, nF_, G, nG_, H1, nH1_, H2, nH2_,
@@ -296,13 +298,13 @@ modify_factor(cholmod_sparse *A, cholmod_factor *L,
 
 cholmod_factor* 
 modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
-    long *F, long *nF_, long *G, long *nG_, long *H1, long *nH1_,
-    long *H2, long *nH2_, bool update, bool verbose, cholmod_common *c)
+    cholmod_long *F, cholmod_long *nF_, cholmod_long *G, cholmod_long *nG_, cholmod_long *H1, cholmod_long *nH1_,
+    cholmod_long *H2, cholmod_long *nH2_, bool update, bool verbose, cholmod_common *c)
 {
 	cholmod_sparse *col;
 	int i, j, k, update_ready;
-	long *iPerm;
-	long nF, nG, nH1, nH2;
+	cholmod_long *iPerm;
+	cholmod_long nF, nG, nH1, nH2;
 	clock_t t0, t1;
 	
 	nF = *nF_;
@@ -316,9 +318,9 @@ modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
 
 	/* Compute the inverse of the fill-reducing permutation */
 	if (L && L->Perm) {
-		iPerm = (long*)malloc(sizeof(long)*L->n);
+		iPerm = (cholmod_long*)malloc(sizeof(cholmod_long)*L->n);
 		for (i = 0; i < L->n; i++)
-			iPerm[((long*)(L->Perm))[i]] = i;
+			iPerm[((cholmod_long*)(L->Perm))[i]] = i;
 	}
 
 	t0 = clock();
@@ -348,7 +350,7 @@ modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
 	}
 	if (verbose && (update && update_ready) && (nH1 > 0)) {
 		t1 = clock();
-		printf("\tDelete %ld rows: %.2f s\n",nH1,
+		printf("\tDelete %" PRI_cholmod_long "  rows: %.2f s\n",nH1,
 		    (double)(t1-t0)/(CLOCKS_PER_SEC));
 	}
 	nF -= nH1;
@@ -379,7 +381,7 @@ modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
 	}
 	if (verbose && (update && update_ready) && (nH2 > 0)) {
 		t1 = clock();
-		printf("\tAdd %ld rows: %.2f s\n",nH2,
+		printf("\tAdd %" PRI_cholmod_long "  rows: %.2f s\n",nH2,
 		    (double)(t1-t0)/(CLOCKS_PER_SEC));
 	}
 	nG -= nH2;
@@ -402,14 +404,14 @@ modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
 		if (iPerm != NULL)
 			free(iPerm);
 
-		iPerm = (long *)malloc(sizeof(long)*L->n);
+		iPerm = (cholmod_long *)malloc(sizeof(cholmod_long)*L->n);
 		for (i = 0; i < L->n; i++)
-			iPerm[((long*)(L->Perm))[i]] = i;
+			iPerm[((cholmod_long*)(L->Perm))[i]] = i;
 
 		L = recompute_factor(A, L, iPerm, F, nF, c);
 		if (verbose) {
 			t1 = clock();
-			printf("\tFactorize[%ld]: %.2f s\n",nF,
+			printf("\tFactorize[%" PRI_cholmod_long " ]: %.2f s\n",nF,
 			    (double)(t1-t0)/(CLOCKS_PER_SEC));
 		}
 	}
@@ -426,7 +428,7 @@ modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
 		cholmod_l_free_factor(&L, c);
 		/* XXX: A must secretly be symmetric */
 		A->stype = 0;
-		A_F = cholmod_l_submatrix(A, F, nF, F, nF, 1, 1, c);
+		A_F = cholmod_l_submatrix(A, (cholmod_long*)F, nF, (cholmod_long*)F, nF, 1, 1, c);
 		A->stype = 1;
 		A_F->stype = 1;
 		L = cholmod_l_analyze(A_F, c);
@@ -435,7 +437,7 @@ modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
 
 		if (verbose) {
 			t1 = clock();
-			printf("\tFactorize[%ld]: %.2f s\n",nF,
+			printf("\tFactorize[%" PRI_cholmod_long " ]: %.2f s\n",nF,
 			    (double)(t1-t0)/(CLOCKS_PER_SEC));
 		}
 	}
@@ -452,17 +454,17 @@ modify_factor_p(cholmod_sparse *A, cholmod_factor *L,
 }
 
 cholmod_factor * 
-recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
-    long *F, unsigned long nF, cholmod_common *c)
+recompute_factor(cholmod_sparse *A, cholmod_factor *L, cholmod_long *iPerm,
+    cholmod_long *F, cholmod_long nF, cholmod_common *c)
 {
-	long *iF, *FPerm;
-	unsigned long *Lrows;
-	long *LPerm, *LColCount, *L_FColCount;
-	long *Li, *Lp, *Lnz, *Lnext, *L_Fi, *L_Fp, *L_Fnz;
+	cholmod_long *iF, *FPerm;
+	cholmod_long *Lrows;
+	cholmod_long *LPerm, *LColCount, *L_FColCount;
+	cholmod_long *Li, *Lp, *Lnz, *Lnext, *L_Fi, *L_Fp, *L_Fnz;
 	double *Lx, *L_Fx;
 	cholmod_sparse *A_F;
 	cholmod_factor *L_F;
-	unsigned long i, j, nz, nFPerm;
+	cholmod_long i, j, nz, nFPerm;
 	int common_nmethods, Astype;
 	bool common_postorder;
 
@@ -477,21 +479,21 @@ recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
 	    false, /* to monotonic */
 	    L, c);
 
-	LPerm = (long*)(L->Perm);
-	LColCount = (long*)(L->ColCount);
+	LPerm = (cholmod_long*)(L->Perm);
+	LColCount = (cholmod_long*)(L->ColCount);
 
 	/* build an inverse mapping for F */
-	iF = (long*)malloc(sizeof(long)*L->n);
+	iF = (cholmod_long*)malloc(sizeof(cholmod_long)*L->n);
 	for (i = 0; i < L->n; i++) iF[i] = -1;
 	for (i = 0; i < nF; i++) iF[F[i]] = i;
 
 	/* Permute F to match L->Perm */
 	nFPerm = 0;
 	assert(nF>0);
-	FPerm = (long*)malloc(sizeof(long)*nF);
-	Lrows = (unsigned long*)malloc(sizeof(unsigned long)*nF);
-	if (iPerm != NULL) {
-		/* calculate the permuation as it applies to subset F */
+	FPerm = (cholmod_long*)malloc(sizeof(cholmod_long)*nF);
+	Lrows = (cholmod_long*)malloc(sizeof(cholmod_long)*nF);
+				if (iPerm != NULL) {
+					/* calculate the permutation as it applies to subset F */
 		for (i = 0; i < L->n; i++) {
 			if (iF[LPerm[i]] >= 0) {
 				FPerm[nFPerm] = iF[LPerm[i]];
@@ -518,7 +520,7 @@ recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
 	Astype = A->stype;
 	assert( Astype != 0);
 	A->stype = 0; /* cholmod_submatrix doesn't like symmetric matrices */
-	A_F = cholmod_l_submatrix(A, F, nF, F, nF, 1, 1, c);
+	A_F = cholmod_l_submatrix(A, (cholmod_long*)F, nF, (cholmod_long*)F, nF, 1, 1, c);
 	A->stype = Astype;
 	A_F->stype = Astype;
 	A_F->stype = 1;
@@ -534,8 +536,8 @@ recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
 	c->postorder = false;
 
 	/* calculate pattern of L in the given permuation */
-	L_F = cholmod_l_analyze_p(A_F, FPerm, NULL, -1, c);
-	L_FColCount = (long*)(L_F->ColCount);
+	L_F = cholmod_l_analyze_p(A_F, (cholmod_long *)FPerm, NULL, -1, c);
+	L_FColCount = (cholmod_long*)(L_F->ColCount);
 
 	/* restore alternate orderings */
 	c->nmethods = common_nmethods;
@@ -543,7 +545,7 @@ recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
 
 #ifndef NDEBUG
 	/* sanity check: did we get the permutation we asked for? */
-	long* L_FPerm = (long*)(L_F->Perm);
+	cholmod_long* L_FPerm = (cholmod_long*)(L_F->Perm);
 	for (i = 0; i < nF; i++) assert( FPerm[i] == L_FPerm[i] );
 #endif
 
@@ -582,14 +584,14 @@ recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
 	 * of both L_F and L (currently identity), we can get 
 	 * the appropriate pointers to the numerical bits of both.
 	 */
-	Lp =    (long*)(L->p);
-	Lnz =   (long*)(L->nz);
-	Li =    (long*)(L->i);
-	Lnext = (long*)(L->next);
+	Lp =    (cholmod_long*)(L->p);
+	Lnz =   (cholmod_long*)(L->nz);
+	Li =    (cholmod_long*)(L->i);
+	Lnext = (cholmod_long*)(L->next);
 	Lx =    (double*)(L->x);
-	L_Fp =  (long*)(L_F->p);
-	L_Fnz = (long*)(L_F->nz);
-	L_Fi =  (long*)(L_F->i);
+	L_Fp =  (cholmod_long*)(L_F->p);
+	L_Fnz = (cholmod_long*)(L_F->nz);
+	L_Fi =  (cholmod_long*)(L_F->i);
 	L_Fx =  (double*)(L_F->x);
 
 	/* 
@@ -607,8 +609,8 @@ recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
 		if ( Lp[Lnext[Lrows[i]]] - Lp[Lrows[i]] < nz ) {
 			cholmod_l_reallocate_column(Lrows[i], nz, L, c);
 #if 0
-			printf("L->nz[%ld] <= %ld, L_F->nz[%d] = %ld\n", 
-		    	    Lrows[i], Lp[Lnext[Lrows[i]]] - Lp[Lrows[i]],
+			printf("L->nz[%" PRI_cholmod_long " ] <= %" PRI_cholmod_long " , L_F->nz[%d] = %" PRI_cholmod_long " \n", 
+		    	     Lrows[i], Lp[Lnext[Lrows[i]]] - Lp[Lrows[i]],
 			    i, L_Fnz[i]);
 #endif
 		}
@@ -640,31 +642,31 @@ recompute_factor(cholmod_sparse *A, cholmod_factor *L, long *iPerm,
 }
 
 cholmod_sparse *
-submatrix_symm(cholmod_sparse *A, long *rows, unsigned long nrows,
-    long *cols, unsigned long ncols, cholmod_common *c)
+submatrix_symm(cholmod_sparse *A, cholmod_long *rows, cholmod_long nrows,
+    cholmod_long *cols, cholmod_long ncols, cholmod_common *c)
 {
 	cholmod_sparse *C;
 	int i, j, pend, pstart, last;
-	long *Ap, *Ai, *Anz, *Cp, *Ci;
+	cholmod_long *Ap, *Ai, *Anz, *Cp, *Ci;
 	double *Ax, *Cx;
-	long *cnz, *irows, *icols;
+	cholmod_long *cnz, *irows, *icols;
 	int *ccol_start, *ccol_stop;
 	bool csorted;
-	long nz;
+	cholmod_long nz;
 
 	assert( A->stype != 0 );
 	assert( A->nrow == A->ncol );
 	assert( A->sorted );
 	assert( ncols <= A->ncol );
 
-	Ap = (long*)(A->p);
-	Ai = (long*)(A->i);
-	Anz = (long*)(A->nz);
+	Ap = (cholmod_long*)(A->p);
+	Ai = (cholmod_long*)(A->i);
+	Anz = (cholmod_long*)(A->nz);
 	Ax  = (double*)(A->x);
 
-	irows = (long*)malloc(sizeof(long)*A->nrow);
-	icols = (long*)malloc(sizeof(long)*A->ncol);
-	cnz   = (long*)malloc(sizeof(long)*ncols);
+	irows = (cholmod_long*)malloc(sizeof(cholmod_long)*A->nrow);
+	icols = (cholmod_long*)malloc(sizeof(cholmod_long)*A->ncol);
+	cnz   = (cholmod_long*)malloc(sizeof(cholmod_long)*ncols);
 	ccol_start = (int*)malloc(sizeof(int)*ncols);
 	ccol_stop  = (int*)malloc(sizeof(int)*ncols);
 
@@ -725,8 +727,8 @@ submatrix_symm(cholmod_sparse *A, long *rows, unsigned long nrows,
 	C = cholmod_l_allocate_sparse(nrows, ncols, nz, 
 	    csorted, true, A->stype, CHOLMOD_REAL, c);
 
-	Cp = (long*)(C->p);
-	Ci = (long*)(C->i);
+	Cp = (cholmod_long*)(C->p);
+	Ci = (cholmod_long*)(C->i);
 	Cx  = (double*)(C->x);
 
 	Cp[0] = 0;
@@ -798,8 +800,8 @@ evaluate_descent(void *trial_)
 	int i, err;
 	double *xptr;
 	cholmod_dense *x, *x_F;
-	const long *F;
-	long nF;
+	const cholmod_long *F;
+	cholmod_long nF;
 
 	/*
 	 * Bind to the CPU corresponding to the thread id, unless we're on
@@ -846,10 +848,10 @@ evaluate_descent(void *trial_)
 
 		/* Set up list of infeasibles if necessary */
 		if (!trial->H1)
-			trial->H1 = (long*)malloc((trial->nF)*sizeof(long));
+			trial->H1 = (cholmod_long*)malloc((trial->nF)*sizeof(cholmod_long));
 		else
-			trial->H1 = (long*)realloc(trial->H1, 
-			    (trial->nF)*sizeof(long));
+			trial->H1 = (cholmod_long*)realloc(trial->H1, 
+			    (trial->nF)*sizeof(cholmod_long));
 		trial->nH1 = 0;
 
 		/* Allocate trial descent if necessary */
@@ -937,11 +939,11 @@ double_rcmp(const void *xa, const void *xb)
 int
 walk_descents(cholmod_sparse *AtA_F, 
     cholmod_dense *Atb_F, cholmod_dense *x, 
-    cholmod_dense *x_F, long *F, long *nF_, long *H1, long *nH1_,
+    cholmod_dense *x_F, cholmod_long *F, cholmod_long *nF_, cholmod_long *H1, cholmod_long *nH1_,
     double *residual, int *residual_calcs, int verbose, cholmod_common *c)
 {
 
-	long nF, nH1;
+	cholmod_long nF, nH1;
 	clock_t t0, t1;
 
 	double *alpha, res=NAN;

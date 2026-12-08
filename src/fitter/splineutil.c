@@ -1,8 +1,18 @@
 #include <cholmod.h>
 #include <math.h>
 #include <assert.h>
+#include <stdint.h>
+#include <inttypes.h>
 
 #include "photospline/detail/splineutil.h"
+
+#if CHOLMOD_MAIN_VERSION < 4
+typedef SuiteSparse_long cholmod_long;
+#define PRI_cholmod_long "ld"
+#else
+typedef int64_t cholmod_long;
+#define PRI_cholmod_long PRId64
+#endif
 
 int
 ndsparse_allocate(struct ndsparse* s, size_t rows, size_t ndim)
@@ -169,7 +179,7 @@ slicemultiply(struct ndsparse *a, cholmod_sparse *b, int dim,
 		/* The flattened row number is straightforward: it is
 		 * the dim'th coordinate. */
 	
-		((long *)(section->i))[i] = a->i[dim][i];
+		((cholmod_long *)(section->i))[i] = a->i[dim][i];
 
 		/* The fastest running index is the dimension we are looking at.
 		 * The next fastest is that the one that came after that, in a
@@ -178,9 +188,9 @@ slicemultiply(struct ndsparse *a, cholmod_sparse *b, int dim,
 		 */
 
 		stride = 1;
-		((long *)(section->j))[i] = 0;
+		((cholmod_long *)(section->j))[i] = 0;
 		for (k = dim + a->ndim - 1; k > dim; k--) {
-			((long *)(section->j))[i] += stride*a->i[k % a->ndim][i];
+			((cholmod_long *)(section->j))[i] += stride*a->i[k % a->ndim][i];
 			stride *= a->ranges[k % a->ndim];
 		}
 	
@@ -230,7 +240,7 @@ slicemultiply(struct ndsparse *a, cholmod_sparse *b, int dim,
 		/* The flattened column number is straightforward: it is
 		 * the dim'th coordinate. */
 	
-		a->i[dim][i] = ((long *)(section->i))[i];
+		a->i[dim][i] = ((cholmod_long *)(section->i))[i];
 
 		/* The fastest running index is the dimension we are looking at.
 		 * The next fastest is that the one that came after that, in a
@@ -241,7 +251,7 @@ slicemultiply(struct ndsparse *a, cholmod_sparse *b, int dim,
 		stride = 1;
 		for (k = dim + a->ndim - 1; k > dim; k--)
 			stride *= a->ranges[k % a->ndim];
-		j = ((long *)(section->j))[i];
+		j = ((cholmod_long *)(section->j))[i];
 		for (k = dim+1; k < dim + a->ndim; k++) {
 			/* See how many of this dimension's strides we fit */
 			stride /= a->ranges[k % a->ndim];
@@ -281,11 +291,11 @@ kronecker_product(cholmod_sparse *a, cholmod_sparse *b, cholmod_common *c)
 			((double *)(tf->x))[i*tb->nnz + j] = ((double *)(ta->x))[i]
 			    * ((double *)(tb->x))[j];
 			/* New column index is col_a*ncol_b + col_b */
-			((long *)(tf->j))[i*tb->nnz + j] = ((long *)(ta->j))[i]*tb->ncol
-			    + ((long *)(tb->j))[j];
+			((cholmod_long *)(tf->j))[i*tb->nnz + j] = ((cholmod_long *)(ta->j))[i]*tb->ncol
+			    + ((cholmod_long *)(tb->j))[j];
 			/* New row index is row_a*nrow_b + row_b */
-			((long *)(tf->i))[i*tb->nnz + j] = ((long *)(ta->i))[i]*tb->nrow
-			    + ((long *)(tb->i))[j];
+			((cholmod_long *)(tf->i))[i*tb->nnz + j] = ((cholmod_long *)(ta->i))[i]*tb->nrow
+			    + ((cholmod_long *)(tb->i))[j];
 		}
 	}
 		
@@ -352,10 +362,10 @@ box(cholmod_sparse *a, cholmod_sparse *b, cholmod_common *c)
 	curbrows = calloc(tb->nrow,sizeof(struct rowitem *)); /* fast lookup for list end*/
 
 	for (i = 0; i < tb->nnz; i++) {
-		rownum = ((long *)(tb->i))[i];
+		rownum = ((cholmod_long *)(tb->i))[i];
 		item = malloc(sizeof(struct rowitem));
 		item->next = NULL;
-		item->col = ((long *)(tb->j))[i];
+		item->col = ((cholmod_long *)(tb->j))[i];
 		item->val = ((double *)(tb->x))[i];
 
 		if (brows[rownum] == NULL)
@@ -370,11 +380,11 @@ box(cholmod_sparse *a, cholmod_sparse *b, cholmod_common *c)
 	free(curbrows);
 
 	for (i = 0; i < ta->nnz; i++) {
-		rownum = ((long *)(ta->i))[i];
+		rownum = ((cholmod_long *)(ta->i))[i];
 
 		for (item = brows[rownum]; item != NULL; item = item->next) {
-			((long *)(tf->i))[tf->nnz] = rownum;
-			((long *)(tf->j))[tf->nnz] = ((long *)(ta->j))[i]*tb->ncol +
+			((cholmod_long *)(tf->i))[tf->nnz] = rownum;
+			((cholmod_long *)(tf->j))[tf->nnz] = ((cholmod_long *)(ta->j))[i]*tb->ncol +
 			    item->col;
 			((double *)(tf->x))[tf->nnz] = ((double *)(ta->x))[i] * item->val;
 
